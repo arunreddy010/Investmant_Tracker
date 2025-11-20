@@ -11,4 +11,4 @@ All about tracking Investments
 ## Run / deploy locally
 - Serve the app from the repo root with any static server (for example: `python3 -m http.server 8080`).
 - Open `http://localhost:8080/index.html` in your browser to use the tracker.
-- The current environment cannot publish a public link automatically, but the app is fully static and ready for GitHub Pages, Vercel, or any static host.
+- For a public URL, follow the recipes in [DEPLOYMENT.md](DEPLOYMENT.md) (GitHub Pages, Netlify drop, or Vercel). This environment cannot publish the link for you.
