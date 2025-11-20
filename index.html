@@ -89,7 +89,15 @@
                         </svg>
                     </div>
                 </div>
-                <form id="login-form" class="space-y-4" onsubmit="handleLogin(event)">
+                <div class="inline-flex items-center rounded-full bg-white/5 border border-white/10 p-1 mb-4">
+                    <button id="login-tab" type="button" onclick="switchAuthMode('login')" class="flex-1 px-4 py-2 text-sm font-semibold rounded-full bg-primary text-white shadow-glow">Log in</button>
+                    <button id="signup-tab" type="button" onclick="switchAuthMode('signup')" class="flex-1 px-4 py-2 text-sm font-semibold rounded-full text-slate-200 hover:text-white">Sign up</button>
+                </div>
+                <form id="login-form" class="space-y-4" onsubmit="handleAuth(event)">
+                    <div id="name-field" class="hidden">
+                        <label for="full-name" class="block text-sm font-medium text-slate-300">Full name</label>
+                        <input id="full-name" type="text" placeholder="Ava Portfolio" class="mt-1 w-full border border-white/10 bg-white/5 text-white rounded-xl p-3 focus:ring-2 focus:ring-primary focus:outline-none placeholder:text-slate-500">
+                    </div>
                     <div>
                         <label for="email" class="block text-sm font-medium text-slate-300">Email</label>
                         <input id="email" type="email" required placeholder="demo@tracker.in" class="mt-1 w-full border border-white/10 bg-white/5 text-white rounded-xl p-3 focus:ring-2 focus:ring-primary focus:outline-none placeholder:text-slate-500">
@@ -98,8 +106,8 @@
                         <label for="password" class="block text-sm font-medium text-slate-300">Password</label>
                         <input id="password" type="password" required placeholder="demo123" class="mt-1 w-full border border-white/10 bg-white/5 text-white rounded-xl p-3 focus:ring-2 focus:ring-primary focus:outline-none placeholder:text-slate-500">
                     </div>
-                    <button type="submit" class="w-full bg-gradient-to-r from-primary to-primary-dark hover:from-primary-dark hover:to-primary text-white font-semibold py-3 px-4 rounded-xl shadow-glow transition duration-150">Log in</button>
-                    <p class="text-sm text-slate-300">Demo accounts: demo@tracker.in / demo123 or investor@clearcut.in / securepass</p>
+                    <button id="auth-submit" type="submit" class="w-full bg-gradient-to-r from-primary to-primary-dark hover:from-primary-dark hover:to-primary text-white font-semibold py-3 px-4 rounded-xl shadow-glow transition duration-150">Log in</button>
+                    <p id="auth-note" class="text-sm text-slate-300">Demo accounts: demo@tracker.in / demo123 or investor@clearcut.in / securepass. Or create your own login above.</p>
                     <p id="auth-feedback" class="text-sm font-semibold"></p>
                 </form>
             </div>
@@ -223,6 +231,8 @@
         const apiKey = "AIzaSyBzsnOgZfUZjZnbOqyn5Jl86Mer3hwHBTY"; // API key is handled by the environment
         const model = "gemini-2.5-flash-preview-09-2025";
         const apiUrlBase = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+        const SESSION_KEY = 'investment_tracker_user';
+        const DIRECTORY_KEY = 'investment_tracker_user_directory';
 
         let investments = [
             { ticker: 'NSE:RELIANCE', units: 10, currency: 'INR', cost: 2500 },
@@ -230,15 +240,18 @@
             { ticker: 'CURRENCY:XAUUSD', units: 1, currency: 'USD', cost: 2000 } // Gold Spot
         ];
 
+        const defaultUsers = [
+            { email: 'demo@tracker.in', password: 'demo123', name: 'Demo Analyst' },
+            { email: 'investor@clearcut.in', password: 'securepass', name: 'Portfolio Owner' },
+        ];
+
         const database = {
             connected: false,
-            users: [
-                { email: 'demo@tracker.in', password: 'demo123', name: 'Demo Analyst' },
-                { email: 'investor@clearcut.in', password: 'securepass', name: 'Portfolio Owner' },
-            ],
+            users: [...defaultUsers],
         };
 
         let currentUser = null;
+        let authMode = 'login';
 
         const appContainer = document.getElementById('app');
         const usdInrRateInput = document.getElementById('usd-inr-rate');
@@ -248,6 +261,11 @@
         const authOverlay = document.getElementById('auth-overlay');
         const dbStatus = document.getElementById('db-status');
         const authFeedback = document.getElementById('auth-feedback');
+        const authSubmit = document.getElementById('auth-submit');
+        const authNote = document.getElementById('auth-note');
+        const nameField = document.getElementById('name-field');
+        const loginTab = document.getElementById('login-tab');
+        const signupTab = document.getElementById('signup-tab');
         const userBanner = document.getElementById('user-banner');
         const logoutButton = document.getElementById('logout-button');
         const loginForm = document.getElementById('login-form');
@@ -263,6 +281,30 @@
             authFeedback.className = `text-sm font-semibold ${toneMap[tone] || toneMap.info}`;
         };
 
+        const setTabState = (tab, active) => {
+            const base = "flex-1 px-4 py-2 text-sm font-semibold rounded-full";
+            const activeClasses = `${base} bg-primary text-white shadow-glow`;
+            const idleClasses = `${base} text-slate-200 hover:text-white`;
+            tab.className = active ? activeClasses : idleClasses;
+            tab.disabled = !!currentUser;
+        };
+
+        const switchAuthMode = (mode) => {
+            authMode = mode;
+            const isSignup = mode === 'signup';
+            nameField.classList.toggle('hidden', !isSignup);
+            authSubmit.textContent = isSignup ? 'Create account' : 'Log in';
+            authNote.textContent = isSignup
+                ? 'Create a personal login that saves locally to this browser. Demo logins remain available.'
+                : 'Use a demo login or your saved account to unlock live data.';
+            setTabState(loginTab, mode === 'login');
+            setTabState(signupTab, mode === 'signup');
+
+            if (!currentUser) {
+                setAuthFeedback(isSignup ? 'Create a workspace login to save your session.' : 'Enter credentials to unlock the tracker.', 'info');
+            }
+        };
+
         const toggleAppLock = (locked) => {
             authOverlay.classList.toggle('hidden', !locked);
             if (appContainer) {
@@ -273,10 +315,14 @@
 
         const persistSession = (user) => {
             if (user) {
-                localStorage.setItem('investment_tracker_user', JSON.stringify(user));
+                localStorage.setItem(SESSION_KEY, JSON.stringify(user));
             } else {
-                localStorage.removeItem('investment_tracker_user');
+                localStorage.removeItem(SESSION_KEY);
             }
+        };
+
+        const persistUserDirectory = () => {
+            localStorage.setItem(DIRECTORY_KEY, JSON.stringify(database.users));
         };
 
         const connectToDatabase = async () => {
@@ -286,10 +332,33 @@
             dbStatus.textContent = 'Connected to simulated ledger';
         };
 
+        const hydrateUserDirectory = () => {
+            const savedDirectory = localStorage.getItem(DIRECTORY_KEY);
+            const merged = [...defaultUsers];
+
+            if (savedDirectory) {
+                try {
+                    const parsed = JSON.parse(savedDirectory);
+                    parsed.forEach(user => {
+                        if (user?.email && !merged.some(u => u.email.toLowerCase() === user.email.toLowerCase())) {
+                            merged.push(user);
+                        }
+                    });
+                } catch (error) {
+                    console.warn('Could not read saved directory; restoring defaults.', error);
+                }
+            }
+
+            database.users = merged;
+        };
+
         const updateAuthUI = () => {
             if (database.connected) {
                 dbStatus.classList.add('text-success');
             }
+
+            setTabState(loginTab, authMode === 'login');
+            setTabState(signupTab, authMode === 'signup');
 
             if (currentUser) {
                 userBanner.innerHTML = `<p class="text-sm text-success">Signed in</p><p class="text-lg font-semibold text-white">${currentUser.name}</p>`;
@@ -303,32 +372,57 @@
                 logoutButton.disabled = true;
                 loginForm.classList.remove('opacity-60');
                 Array.from(loginForm.elements).forEach(el => el.disabled = false);
-                setAuthFeedback('Enter credentials to unlock the tracker.', 'info');
+                setAuthFeedback(authMode === 'signup' ? 'Create a workspace login to save your session.' : 'Enter credentials to unlock the tracker.', 'info');
                 toggleAppLock(true);
             }
         };
 
         const hydrateSession = () => {
-            const saved = localStorage.getItem('investment_tracker_user');
+            const saved = localStorage.getItem(SESSION_KEY);
             if (saved) {
                 const parsed = JSON.parse(saved);
-                const exists = database.users.find(u => u.email === parsed.email && u.password === parsed.password);
+                const exists = database.users.find(u => u.email.toLowerCase() === parsed.email.toLowerCase() && u.password === parsed.password);
                 if (exists) {
                     currentUser = exists;
                 }
             }
         };
 
-        const handleLogin = async (event) => {
+        const handleAuth = async (event) => {
             event.preventDefault();
             const email = document.getElementById('email').value.trim();
             const password = document.getElementById('password').value.trim();
+            const fullName = document.getElementById('full-name').value.trim();
 
             if (!database.connected) {
                 await connectToDatabase();
             }
 
-            const user = database.users.find(u => u.email === email && u.password === password);
+            if (authMode === 'signup') {
+                if (!email || !password || !fullName) {
+                    setAuthFeedback('Please fill name, email, and password to create your login.', 'warning');
+                    return;
+                }
+
+                const duplicate = database.users.find(u => u.email.toLowerCase() === email.toLowerCase());
+                if (duplicate) {
+                    setAuthFeedback('An account already exists for this email. Try logging in instead.', 'danger');
+                    switchAuthMode('login');
+                    return;
+                }
+
+                const newUser = { email, password, name: fullName };
+                database.users.push(newUser);
+                persistUserDirectory();
+                currentUser = newUser;
+                persistSession(newUser);
+                setAuthFeedback('Account created and signed in. Fetching live data...', 'success');
+                updateAuthUI();
+                calculateData();
+                return;
+            }
+
+            const user = database.users.find(u => u.email.toLowerCase() === email.toLowerCase() && u.password === password);
             if (!user) {
                 setAuthFeedback('Invalid credentials. Please try a demo login.', 'danger');
                 toggleAppLock(true);
@@ -345,6 +439,7 @@
         const handleLogout = () => {
             currentUser = null;
             persistSession(null);
+            switchAuthMode('login');
             setAuthFeedback('You have been logged out. Data entry is read-only until you log in again.', 'warning');
             updateAuthUI();
         };
@@ -611,7 +706,9 @@
             investments = investments.map(item => ({ ...item, ...calculateRow(item, baselineRate) }));
             renderTable();
             await connectToDatabase();
+            hydrateUserDirectory();
             hydrateSession();
+            switchAuthMode(authMode);
             updateAuthUI();
 
             if (currentUser) {

@@ -6,6 +6,7 @@ All about tracking Investments
 - Use one of the demo logins to unlock live price fetching:
   - `demo@tracker.in` / `demo123`
   - `investor@clearcut.in` / `securepass`
+- Or create your own account in the sign-up tab (saved locally to this browser) and use that login to unlock live data.
 - Sessions persist locally so you remain signed in on refresh until you log out.
 
 ## Run / deploy locally
